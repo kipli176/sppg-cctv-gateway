@@ -1,36 +1,32 @@
 #!/bin/sh
 # SPPG CCTV Gateway — one-shot installer (batch provisioning).
 #
-# Run on a fresh Armbian device (as root):
-#   curl -fsSL https://github.com/USER/REPO/raw/main/install.sh | sh
+# Run on a fresh Armbian device (as root), either via curl from GitHub:
+#   curl -fsSL https://raw.githubusercontent.com/kipli176/sppg-cctv-gateway/master/install.sh | sh
 #
 # or after cloning:
+#   cd /opt && git clone https://github.com/kipli176/sppg-cctv-gateway.git
 #   cd sppg-cctv-gateway && sh install.sh
 #
-# It installs system dependencies, installs the Python packages, copies this
-# app to /opt/sppg-cctv-gateway, and enables the systemd service so the panel
+# It installs system dependencies, installs the Python packages, puts this
+# app in /opt/sppg-cctv-gateway, and enables the systemd service so the panel
 # starts automatically on boot.
 set -e
 
 APP_DIR="/opt/sppg-cctv-gateway"
-REPO="${SPPG_REPO:-}"
+REPO="${SPPG_REPO:-https://github.com/kipli176/sppg-cctv-gateway.git}"
 
 echo "==> [1/5] install system packages"
 apt-get update -y
 apt-get install -y --no-install-recommends \
-    python3 python3-pip python3-venv \
+    python3 python3-pip \
     wireguard-tools openvpn iptables iproute2 iputils-ping curl git
 
 echo "==> [2/5] fetch app"
-mkdir -p "$APP_DIR"
 if [ -d "$APP_DIR/.git" ]; then
     (cd "$APP_DIR" && git pull --ff-only)
-elif [ -n "$REPO" ]; then
-    git clone "$REPO" "$APP_DIR"
 else
-    # Run from a local checkout: copy current directory.
-    SRC="$(cd "$(dirname "$0")" && pwd)"
-    cp -a "$SRC"/. "$APP_DIR"/
+    git clone "$REPO" "$APP_DIR"
 fi
 
 echo "==> [3/5] install python deps"
@@ -47,6 +43,6 @@ systemctl restart sppg-gateway.service
 
 IP=$(hostname -I 2>/dev/null | awk '{print $1}')
 echo ""
-echo "✅ SPPG CCTV Gateway terpasang."
+echo "OK SPPG CCTV Gateway terpasang."
 echo "   Buka:  http://${IP:-<ip-this-device>}:8787"
 echo ""
