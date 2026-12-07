@@ -89,6 +89,7 @@ function resetWizard(prefill) {
   ["f_port_sdk"].forEach((id) => $(id).value = "8000");
   ["f_lan_interface"].forEach((id) => $(id).value = "eth0");
   ["f_dvr_admin_username"].forEach((id) => $(id).value = "admin");
+  ["f_dvr_brand"].forEach((id) => $(id).value = "hikvision");
   ["f_wg_allowed_ips"].forEach((id) => $(id).value = "0.0.0.0/0");
   ["f_wg_persistent_keepalive"].forEach((id) => $(id).value = "25");
   document.querySelector('input[name="vpn_type"][value="wireguard"]').checked = true;
@@ -103,6 +104,7 @@ function resetWizard(prefill) {
 function prefillFromSite(s) {
   $("f_nama_lokasi").value = s.nama_lokasi || "";
   $("f_ip_dvr").value = s.ip_dvr || "";
+  $("f_dvr_brand").value = s.dvr_brand || "hikvision";
   $("f_port_onvif").value = s.port_onvif ?? 80;
   $("f_port_rtsp").value = s.port_rtsp ?? 554;
   $("f_port_sdk").value = s.port_sdk ?? 8000;
@@ -179,6 +181,7 @@ function collectForm() {
   return {
     nama_lokasi: val("f_nama_lokasi") || "Lokasi SPPG",
     ip_dvr: val("f_ip_dvr"),
+    dvr_brand: val("f_dvr_brand") || "hikvision",
     port_onvif: intVal("f_port_onvif", 80),
     port_rtsp: intVal("f_port_rtsp", 554),
     port_sdk: intVal("f_port_sdk", 8000),
@@ -202,6 +205,7 @@ function renderReview() {
   lines.push("DVR & LOKASI");
   lines.push(`  Lokasi        : ${p.nama_lokasi}`);
   lines.push(`  IP DVR        : ${p.ip_dvr}`);
+  lines.push(`  Merek DVR     : ${p.dvr_brand}`);
   lines.push(`  Port          : ONVIF ${p.port_onvif} / RTSP ${p.port_rtsp} / SDK ${p.port_sdk}`);
   lines.push(`  Subnet LAN    : ${p.subnet_lan || "(tidak diisi)"}  (iface ${p.lan_interface})`);
   lines.push(`  Admin DVR     : ${p.secrets.dvr_admin_username || "admin"} / ${redact(p.secrets.dvr_admin_password)}`);
@@ -277,6 +281,7 @@ function renderSummary(site) {
   $("siteSummary").innerHTML = [
     ["Lokasi", site.nama_lokasi],
     ["DVR", site.ip_dvr],
+    ["Merek", site.dvr_brand || "hikvision"],
     ["Port", `${site.port_onvif}/${site.port_rtsp}/${site.port_sdk}`],
     ["VPN", `${site.vpn_type} (${site.vpn_interface})`],
     ["Tunnel IP", site.wg_address || "—"],
@@ -332,12 +337,12 @@ async function loadChannels() {
   renderCameraGrid();
 }
 
-function streamUrl(channel, fps) {
-  return `/api/sites/local/camera/stream.mjpg?channel=${encodeURIComponent(channel)}&fps=${fps}&t=${Date.now()}`;
+function streamUrl(ch, sub, fps) {
+  return `/api/sites/local/camera/stream.mjpg?ch=${ch}&sub=${sub}&fps=${fps}&t=${Date.now()}`;
 }
 
-function snapshotUrl(channel) {
-  return `/api/sites/local/camera/snapshot?channel=${encodeURIComponent(channel)}&t=${Date.now()}`;
+function snapshotUrl(ch, sub) {
+  return `/api/sites/local/camera/snapshot?ch=${ch}&sub=${sub}&t=${Date.now()}`;
 }
 
 // Dashboard grid uses lightweight snapshot thumbnails (not live MJPEG) so the
@@ -348,33 +353,33 @@ let thumbTimer = null;
 
 function renderCameraGrid() {
   const filter = $("camFilter").value;
-  const channels = allChannels.filter((c) => filter === "all" || c.id.endsWith("01"));
+  const channels = allChannels.filter((c) => filter === "all" || c.sub === 0);
   const grid = $("camGrid");
   if (!channels.length) { grid.innerHTML = "<em>Tidak ada channel terdeteksi.</em>"; stopThumbs(); return; }
   grid.innerHTML = channels.map((c) => `
-    <div class="cam-tile" data-channel="${esc(c.id)}" data-name="${esc(c.name)}">
+    <div class="cam-tile" data-ch="${esc(c.ch)}" data-sub="${esc(c.sub)}" data-name="${esc(c.name)}">
       <div class="tile-head">
         <span class="nm">${esc(c.id)} — ${esc(c.name)}</span>
         <div class="tile-actions">
-          <button class="small" data-rtsp="${esc(c.id)}">Copy RTSP</button>
-          <button class="small" data-fullscreen="${esc(c.id)}">⛶</button>
+          <button class="small" data-rtsp-ch="${esc(c.ch)}" data-rtsp-sub="${esc(c.sub)}">Copy RTSP</button>
+          <button class="small" data-fullscreen-ch="${esc(c.ch)}" data-fullscreen-sub="${esc(c.sub)}">⛶</button>
         </div>
       </div>
-      <img src="${snapshotUrl(c.id)}" data-channel-img="${esc(c.id)}" alt="${esc(c.id)}">
+      <img src="${snapshotUrl(c.ch, c.sub)}" data-ch-img="${esc(c.ch)}" data-sub-img="${esc(c.sub)}" alt="${esc(c.id)}">
     </div>`).join("");
 
-  document.querySelectorAll("[data-rtsp]").forEach((b) =>
-    b.addEventListener("click", (e) => { e.stopPropagation(); copyChannelRtsp(b.dataset.rtsp); }));
-  document.querySelectorAll("[data-fullscreen]").forEach((b) =>
-    b.addEventListener("click", (e) => { e.stopPropagation(); openFullscreen(b.dataset.fullscreen); }));
+  document.querySelectorAll("[data-rtsp-ch]").forEach((b) =>
+    b.addEventListener("click", (e) => { e.stopPropagation(); copyChannelRtsp(b.dataset.rtspCh, b.dataset.rtspSub); }));
+  document.querySelectorAll("[data-fullscreen-ch]").forEach((b) =>
+    b.addEventListener("click", (e) => { e.stopPropagation(); openFullscreen(b.dataset.fullscreenCh, b.dataset.fullscreenSub); }));
   document.querySelectorAll(".cam-tile").forEach((t) =>
-    t.addEventListener("click", () => openFullscreen(t.dataset.channel, t.dataset.name)));
+    t.addEventListener("click", () => openFullscreen(t.dataset.ch, t.dataset.sub, t.dataset.name)));
   startThumbs();
 }
 
 function refreshThumbs() {
-  document.querySelectorAll(".cam-tile img[data-channel-img]").forEach((img) => {
-    img.src = snapshotUrl(img.dataset.channelImg);
+  document.querySelectorAll(".cam-tile img[data-ch-img]").forEach((img) => {
+    img.src = snapshotUrl(img.dataset.chImg, img.dataset.subImg);
   });
 }
 
@@ -391,38 +396,42 @@ function stopThumbs() {
 // Fullscreen single camera + TV wall
 // --------------------------------------------------------------------------- //
 
-let fullscreenChannel = null;
+let fullscreenCh = null;
+let fullscreenSub = null;
 
-function findChannel(id) {
-  return allChannels.find((c) => c.id === id) || { id, name: id };
+function findChannel(ch, sub) {
+  return allChannels.find((c) => c.ch === Number(ch) && c.sub === Number(sub))
+    || { id: `ch${ch}`, name: `Camera ${ch}`, ch: Number(ch), sub: Number(sub) };
 }
 
-function openFullscreen(channelId, name) {
-  const ch = findChannel(channelId);
-  fullscreenChannel = channelId;
-  $("camModalTitle").textContent = `${ch.id} — ${ch.name || name || ch.id}`;
-  $("camModalImg").src = streamUrl(channelId, 3);
+function openFullscreen(ch, sub, name) {
+  const c = findChannel(ch, sub);
+  fullscreenCh = c.ch;
+  fullscreenSub = c.sub;
+  $("camModalTitle").textContent = `${c.id} — ${c.name || name || c.id}`;
+  $("camModalImg").src = streamUrl(c.ch, c.sub, 3);
   $("camModal").classList.remove("hidden");
   document.body.style.overflow = "hidden";
 }
 
 function closeFullscreen() {
-  fullscreenChannel = null;
+  fullscreenCh = null;
+  fullscreenSub = null;
   $("camModalImg").src = "";
   $("camModal").classList.add("hidden");
   document.body.style.overflow = "";
 }
 
 function enterTvWall() {
-  const channels = allChannels.filter((c) => c.id.endsWith("01"));
+  const channels = allChannels.filter((c) => c.sub === 0);
   if (!channels.length) { toast("Tidak ada channel untuk ditampilkan."); return; }
   // CCTV-style layout: 1 -> 1x1, 2 -> 1x2, 3-4 -> 2x2, 5-9 -> 3x3, 10-16 -> 4x4.
   const n = channels.length;
   const cols = n <= 1 ? 1 : n === 2 ? 2 : n <= 4 ? 2 : n <= 9 ? 3 : 4;
   $("tvWallGrid").style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
   $("tvWallGrid").innerHTML = channels.map((c) => `
-    <div class="tv-cell" data-channel="${esc(c.id)}">
-      <img src="${streamUrl(c.id, 2)}" alt="${esc(c.id)}">
+    <div class="tv-cell" data-ch="${esc(c.ch)}" data-sub="${esc(c.sub)}">
+      <img src="${streamUrl(c.ch, c.sub, 2)}" alt="${esc(c.id)}">
       <span class="tv-label">${esc(c.id)} — ${esc(c.name)}</span>
     </div>`).join("");
   $("tvWall").classList.remove("hidden");
@@ -435,13 +444,10 @@ function exitTvWall() {
   document.body.style.overflow = "";
 }
 
-async function copyChannelRtsp(channel) {
+async function copyChannelRtsp(ch, sub) {
   try {
-    const u = await api("/api/sites/local/camera/urls");
-    const base = u.vpn_tunnel_ip
-      ? u.rtsp_vpn.replace("/Streaming/Channels/101", `/Streaming/Channels/${channel}`)
-      : u.rtsp.replace("/Streaming/Channels/101", `/Streaming/Channels/${channel}`);
-    navigator.clipboard.writeText(base).then(() => toast(`RTSP ${channel} disalin`));
+    const r = await api(`/api/sites/local/camera/rtsp?ch=${ch}&sub=${sub}`);
+    navigator.clipboard.writeText(r.url).then(() => toast(`RTSP ch${ch} disalin`));
   } catch (e) { toast("gagal: " + e.message); }
 }
 
@@ -527,7 +533,7 @@ $("btnCamRefreshNow").addEventListener("click", refreshThumbs);
 
 $("btnCamModalClose").addEventListener("click", closeFullscreen);
 $("btnCamModalCopy").addEventListener("click", () => {
-  if (fullscreenChannel) copyChannelRtsp(fullscreenChannel);
+  if (fullscreenCh != null) copyChannelRtsp(fullscreenCh, fullscreenSub);
 });
 $("camModal").addEventListener("click", (e) => { if (e.target === $("camModal")) closeFullscreen(); });
 

@@ -17,6 +17,8 @@ import urllib.error
 import urllib.request
 from typing import Callable
 
+from . import brands
+
 LogFn = Callable[[str, str], None]
 
 IS_LINUX = sys.platform.startswith("linux")
@@ -113,12 +115,15 @@ def _check_rtsp(site: dict) -> tuple[str, str]:
     ok, d = _tcp(ip, port)
     if not ok:
         return "FAIL", d
+    brand = brands.get_brand(site)
+    # Use the brand's real RTSP path so the probe is meaningful per vendor.
+    path = brands.profile(brand)["rtsp_path"](1, 0)
     try:
         s = socket.socket()
         s.settimeout(5)
         s.connect((ip, port))
         req = (
-            f"OPTIONS rtsp://{ip}:{port}/Streaming/Channels/101 RTSP/1.0\r\n"
+            f"OPTIONS rtsp://{ip}:{port}{path} RTSP/1.0\r\n"
             "CSeq: 1\r\n\r\n"
         ).encode()
         s.sendall(req)

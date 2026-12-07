@@ -29,8 +29,15 @@
       <div class="step-panel" id="step-0">
         <label>Nama lokasi
           <input id="f_nama_lokasi" placeholder="SPPG Lokasi 1"></label>
-        <label>IP DVR (HiLook) <span class="req">*</span>
+        <label>IP DVR <span class="req">*</span>
           <input id="f_ip_dvr" placeholder="192.168.88.234"></label>
+        <label>Merek DVR
+          <select id="f_dvr_brand">
+            <option value="hikvision" selected>Hikvision / HiLook</option>
+            <option value="dahua">Dahua / Imou</option>
+            <option value="unv">UNV / Uniview</option>
+          </select>
+        </label>
         <div class="row3">
           <label>Port ONVIF<input id="f_port_onvif" type="number" value="80"></label>
           <label>Port RTSP<input id="f_port_rtsp" type="number" value="554"></label>

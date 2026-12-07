@@ -88,6 +88,7 @@ app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="stat
 class SiteIn(BaseModel):
     nama_lokasi: str = "Lokasi SPPG"
     ip_dvr: str
+    dvr_brand: str = "hikvision"             # "hikvision" | "dahua" | "unv"
     port_onvif: int = 80
     port_rtsp: int = 554
     port_sdk: int = 8000
@@ -331,11 +332,17 @@ def api_camera_urls(site_id: str) -> dict:
     return camera_engine.build_urls(site, secrets)
 
 
+@app.get("/api/sites/{site_id}/camera/rtsp")
+def api_camera_rtsp(site_id: str, ch: int = Query(1), sub: int = Query(0)) -> dict:
+    site, secrets = _camera_site(site_id)
+    return {"url": camera_engine.rtsp_for_channel(site, secrets, ch, sub)}
+
+
 @app.get("/api/sites/{site_id}/camera/snapshot")
-def api_camera_snapshot(site_id: str, channel: str = Query("101")) -> Response:
+def api_camera_snapshot(site_id: str, ch: int = Query(1), sub: int = Query(0)) -> Response:
     site, secrets = _camera_site(site_id)
     try:
-        frame = camera_engine.fetch_snapshot(site, secrets, channel)
+        frame = camera_engine.fetch_snapshot(site, secrets, ch, sub)
     except Exception as exc:
         raise HTTPException(502, f"gagal ambil snapshot: {exc}") from exc
     return Response(
@@ -347,11 +354,11 @@ def api_camera_snapshot(site_id: str, channel: str = Query("101")) -> Response:
 
 @app.get("/api/sites/{site_id}/camera/stream.mjpg")
 def api_camera_stream(
-    site_id: str, channel: str = Query("101"), fps: float = Query(2.0)
+    site_id: str, ch: int = Query(1), sub: int = Query(0), fps: float = Query(2.0)
 ) -> StreamingResponse:
     site, secrets = _camera_site(site_id)
     return StreamingResponse(
-        camera_engine.mjpeg_stream(site, secrets, channel, fps),
+        camera_engine.mjpeg_stream(site, secrets, ch, sub, fps),
         media_type='multipart/x-mixed-replace; boundary="sppg-frame"',
         headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
     )

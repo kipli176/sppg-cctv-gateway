@@ -32,8 +32,8 @@ Perangkat Armbian bertugas: *terminate VPN + forward paket ke IP DVR + firewall 
 ## Alur pakai (pelanggan)
 
 1. **First boot**: terbuka wizard 3 langkah — DVR → VPN → Review & Deploy.
-2. **Langkah 1 (DVR)**: nama lokasi, IP DVR, port 80/554/8000, subnet LAN, interface LAN,
-   username/password admin DVR.
+2. **Langkah 1 (DVR)**: nama lokasi, IP DVR, **merek DVR** (Hikvision/HiLook, Dahua/Imou,
+   UNV/Uniview), port 80/554/8000, subnet LAN, interface LAN, username/password admin DVR.
 3. **Langkah 2 (VPN)**: pilih WireGuard/OpenVPN; *generate keypair* (unik per perangkat) atau
    *paste* private key; isi tunnel IP, endpoint pusat, public key pusat.
 4. **Langkah 3 (Review)**: ringkasan + tombol **Deploy**.
@@ -141,6 +141,25 @@ python run.py   # http://localhost:8787
   (tanpa `nft`/IPsec).
 - DVR HiLook: ONVIF `:80/onvif/device_service` (POST→401), RTSP `:554/Streaming/Channels/101` (OPTIONS→401),
   SDK `:8000`. Snapshot ISAPI pakai **Digest auth** (Basic→401).
+
+## Kompatibilitas merek DVR
+
+Inti sistem (jembatan VPN + firewall + verify ONVIF/RTSP) bersifat **brand-agnostic** — bekerja
+dengan semua DVR/NVR/IP-cam yang punya ONVIF & RTSP. Yang berbeda antar merek hanyalah **URL
+snapshot (live-view)** dan **path RTSP**. Panel menyediakan profil per merek:
+
+| Merek | RTSP path | Snapshot (live-view) | SDK port |
+|---|---|---|---|
+| **Hikvision / HiLook** | `/Streaming/Channels/{ch}0{1|2}` | ISAPI `/ISAPI/Streaming/channels/.../picture` | 8000 |
+| **Dahua / Imou** | `/cam/realmonitor?channel={ch}&subtype={0|1}` | CGI `/cgi-bin/snapshot.cgi?channel=...` | 37777 |
+| **UNV / Uniview** | `/media/video{idx}` | CGI `/cgi-bin/snapshot.cgi?channel=...` | 34567 |
+
+Catatan:
+- **Hikvision/HiLook** = full support (auto-detect channel via ISAPI).
+- **Dahua/UNV** = bridge + verify + live-view + RTSP berfungsi; *penemuan channel otomatis* memakai
+  fallback default (main + sub stream untuk channel 1–4). Nama channel sebenarnya dapat diperbaiki
+  bila perlu di masa depan.
+- Port SDK default mengikuti merek, dan **bisa diubah manual** di wizard bila berbeda.
 
 ## TODO — butuh keputusan/input
 

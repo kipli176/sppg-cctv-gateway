@@ -21,7 +21,7 @@ DB_PATH = Path(__file__).resolve().parent / "sites.db"
 _lock = threading.Lock()
 
 SITE_COLUMNS = [
-    "site_id", "nama_lokasi", "ip_dvr", "port_onvif", "port_rtsp",
+    "site_id", "nama_lokasi", "ip_dvr", "dvr_brand", "port_onvif", "port_rtsp",
     "port_sdk", "subnet_lan", "lan_interface", "vpn_type", "vpn_interface",
     "wg_address", "wg_server_endpoint", "wg_server_public_key",
     "wg_allowed_ips", "wg_persistent_keepalive",
@@ -31,6 +31,7 @@ SITE_COLUMNS = [
 
 DEFAULT_VALUES: dict[str, object] = {
     "nama_lokasi": "Lokasi SPPG",
+    "dvr_brand": "hikvision",
     "port_onvif": 80,
     "port_rtsp": 554,
     "port_sdk": 8000,
@@ -63,6 +64,7 @@ CREATE TABLE IF NOT EXISTS sites (
   site_id                 TEXT PRIMARY KEY,
   nama_lokasi             TEXT NOT NULL,
   ip_dvr                  TEXT NOT NULL,
+  dvr_brand               TEXT NOT NULL DEFAULT 'hikvision',
   port_onvif              INTEGER NOT NULL DEFAULT 80,
   port_rtsp               INTEGER NOT NULL DEFAULT 554,
   port_sdk                INTEGER NOT NULL DEFAULT 8000,
@@ -121,6 +123,10 @@ def init_db() -> None:
         if "verify_results" not in cols:
             conn.execute(
                 "ALTER TABLE sites ADD COLUMN verify_results TEXT NOT NULL DEFAULT ''"
+            )
+        if "dvr_brand" not in cols:
+            conn.execute(
+                "ALTER TABLE sites ADD COLUMN dvr_brand TEXT NOT NULL DEFAULT 'hikvision'"
             )
 
 
