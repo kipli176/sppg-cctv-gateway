@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.env
+
+# Runtime data
+sites.db
+sites.db-journal
+sites.db-wal
+sites.db-shm
+
+# Secrets — never commit credentials/keys/config files
+secrets/*
+!secrets/.gitkeep
+
+# Logs
+*.log
+debug.log

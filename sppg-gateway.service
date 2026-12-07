@@ -1,0 +1,16 @@
+[Unit]
+Description=SPPG CCTV Gateway (self-service panel)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/sppg-cctv-gateway
+ExecStart=/usr/bin/python3 /opt/sppg-cctv-gateway/run.py
+Restart=always
+RestartSec=3
+User=root
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

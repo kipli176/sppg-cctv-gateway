@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SPPG CCTV Gateway</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <div class="brand">🛰️ SPPG CCTV Gateway</div>
+    <div id="statusPills" class="pills"></div>
+    <nav>
+      <button id="btnEditConfig" class="hidden">⚙ Konfigurasi</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ================= WIZARD (first boot / rekonfigurasi) ================= -->
+    <section id="view-wizard" class="view">
+      <h2 id="wizardTitle">Selamat Datang — Konfigurasi Perangkat</h2>
+      <p class="hint">Isi data DVR dan VPN. Perangkat ini (armbian) akan menjadi jembatan ke DVR HiLook Anda.</p>
+      <ol class="steps">
+        <li data-step="0">1 · DVR</li>
+        <li data-step="1">2 · VPN</li>
+        <li data-step="2">3 · Review &amp; Deploy</li>
+      </ol>
+
+      <div class="step-panel" id="step-0">
+        <label>Nama lokasi
+          <input id="f_nama_lokasi" placeholder="SPPG Lokasi 1"></label>
+        <label>IP DVR (HiLook) <span class="req">*</span>
+          <input id="f_ip_dvr" placeholder="192.168.88.234"></label>
+        <div class="row3">
+          <label>Port ONVIF<input id="f_port_onvif" type="number" value="80"></label>
+          <label>Port RTSP<input id="f_port_rtsp" type="number" value="554"></label>
+          <label>Port SDK<input id="f_port_sdk" type="number" value="8000"></label>
+        </div>
+        <div class="row2">
+          <label>Subnet LAN DVR<input id="f_subnet_lan" placeholder="192.168.88.0/24"></label>
+          <label>Interface LAN armbian<input id="f_lan_interface" value="eth0"></label>
+        </div>
+        <div class="row2">
+          <label>Admin DVR username<input id="f_dvr_admin_username" value="admin"></label>
+          <label>Admin DVR password<input id="f_dvr_admin_password" type="password"></label>
+        </div>
+      </div>
+
+      <div class="step-panel hidden" id="step-1">
+        <div class="radio-row">
+          <label><input type="radio" name="vpn_type" value="wireguard" checked> WireGuard</label>
+          <label><input type="radio" name="vpn_type" value="openvpn"> OpenVPN (fallback)</label>
+        </div>
+
+        <div id="wg-panel">
+          <div class="radio-row">
+            <label><input type="radio" name="wg_mode" value="generate" checked> Generate keypair (otomatis, unik per perangkat)</label>
+            <label><input type="radio" name="wg_mode" value="paste"> Paste private key</label>
+          </div>
+          <label>Tunnel IP (dari pusat BGN)<input id="f_wg_address" placeholder="10.9.0.2/32"></label>
+          <label>Endpoint pusat (host:port)<input id="f_wg_server_endpoint" placeholder="vpn.bgn.example.com:51820"></label>
+          <label>Public key pusat<input id="f_wg_server_public_key"></label>
+          <div class="row2">
+            <label>AllowedIPs<input id="f_wg_allowed_ips" value="0.0.0.0/0"></label>
+            <label>Keepalive (detik)<input id="f_wg_persistent_keepalive" type="number" value="25"></label>
+          </div>
+          <div id="wg-paste-row" class="hidden">
+            <label>Private key WG<textarea id="f_wg_private_key" rows="2"></textarea></label>
+          </div>
+        </div>
+
+        <div id="ovpn-panel" class="hidden">
+          <label>File .ovpn<input type="file" id="f_openvpn_file" accept=".ovpn,.conf"></label>
+          <label>atau paste konfigurasi .ovpn<textarea id="f_openvpn_config" rows="8" placeholder="client&#10;dev tun&#10;proto udp&#10;remote vpn.bgn.example 1194&#10;..."></textarea></label>
+        </div>
+      </div>
+
+      <div class="step-panel hidden" id="step-2">
+        <h3>Ringkasan</h3>
+        <pre id="reviewSummary"></pre>
+        <div id="reviewKeypair" class="hidden note-box"></div>
+      </div>
+
+      <div class="wizard-nav">
+        <button id="btnBack" class="hidden">← Back</button>
+        <button id="btnNext" class="primary">Next →</button>
+        <button id="btnDeploy" class="primary hidden">Deploy</button>
+      </div>
+
+      <div id="wizardActions" class="wizard-actions hidden">
+        <span class="wizard-actions-label">Tindakan:</span>
+        <button id="btnVerifyWizard">Verify</button>
+        <button id="btnResetWizard" class="danger">Reset total perangkat</button>
+      </div>
+    </section>
+
+    <!-- ================= DASHBOARD (monitoring, read-only) ================= -->
+    <section id="view-dashboard" class="view hidden">
+      <div class="panel">
+        <h3>Konfigurasi perangkat</h3>
+        <div id="siteSummary" class="meta-grid"></div>
+      </div>
+
+      <div class="panel">
+        <h3>URL untuk pusat (BGN)</h3>
+        <p class="hint">Salin alamat ini ke BGN pusat untuk mengakses DVR lewat tunnel VPN.</p>
+        <div id="urlBox" class="cam-urls"></div>
+      </div>
+
+      <div class="panel">
+        <h3>Monitoring kamera</h3>
+        <div class="cam-toolbar">
+          <div class="cam-toolbar-group">
+            <span class="cam-toolbar-label">Tampilkan</span>
+            <select id="camFilter">
+              <option value="main">Kamera aktif (main)</option>
+              <option value="all">Semua stream</option>
+            </select>
+          </div>
+          <div class="cam-toolbar-group cam-toolbar-spacer">
+            <span id="camRefreshHint" class="cam-refresh-hint">Auto-refresh 3 dtk</span>
+            <button id="btnCamRefreshNow" class="small">🔄 Refresh</button>
+            <button id="btnTvWall" class="small">🖥 Tampilan TV</button>
+          </div>
+        </div>
+        <div id="camGrid" class="cam-grid"></div>
+      </div>
+
+      <div class="panel">
+        <h3>Hasil verifikasi terakhir</h3>
+        <div id="verifyResults" class="verify-results"><em>Belum ada verifikasi.</em></div>
+        <h3>Log live</h3>
+        <pre id="terminal" class="terminal"></pre>
+      </div>
+    </section>
+  </main>
+
+  <!-- Fullscreen single-camera modal -->
+  <div id="camModal" class="cam-modal hidden">
+    <div class="cam-modal-top">
+      <span id="camModalTitle" class="nm"></span>
+      <button id="btnCamModalCopy" class="small">Copy RTSP</button>
+      <button id="btnCamModalClose" class="small">✕ Tutup</button>
+    </div>
+    <img id="camModalImg" alt="">
+  </div>
+
+  <!-- TV wall (fullscreen CCTV layout) -->
+  <div id="tvWall" class="tv-wall hidden">
+    <div class="tv-wall-top">
+      <span>🖥 Tampilan TV</span>
+      <button id="btnTvWallClose" class="small">✕ Keluar (Esc)</button>
+    </div>
+    <div id="tvWallGrid" class="tv-wall-grid"></div>
+  </div>
+
+  <div id="toast" class="hidden"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

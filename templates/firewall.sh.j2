@@ -1,0 +1,68 @@
+#!/bin/sh
+# SPPG CCTV Gateway firewall — generated, idempotent.
+# Usage: /usr/local/sbin/sppg-firewall.sh [down]
+#
+# Model B: PORT-FORWARD (DNAT). One tunnel IP per site.
+#   BGN pusat -> <tunnel_ip>:80/554/8000  ->  DNAT  ->  DVR {{ ip_dvr }}
+#
+# Rules (iptables only; nft is NOT available on the S905X image):
+#   1. DNAT   wg0:<port> -> DVR:<port>   (PREROUTING, port yang diizinkan saja)
+#   2. MASQUERADE traffic to DVR (SNAT so DVR replies route back via armbian)
+#   3. FORWARD tunnel -> DVR on whitelisted ports (80/554/8000)
+#   4. FORWARD DVR -> tunnel return traffic
+#   5. DROP everything else from the tunnel toward the DVR
+#
+set -e
+
+IFACE_TUNNEL="{{ vpn_interface }}"
+IFACE_LAN="{{ lan_interface }}"
+DVR_IP="{{ ip_dvr }}"
+DVR_PORTS="{{ port_onvif }},{{ port_rtsp }},{{ port_sdk }}"
+
+if [ "$1" = "down" ]; then
+    iptables -t nat -D PREROUTING -j SPPG_DNAT 2>/dev/null || true
+    iptables -t nat -D POSTROUTING -j SPPG_MASQ 2>/dev/null || true
+    iptables -D FORWARD -j SPPG_FWD 2>/dev/null || true
+    iptables -t nat -F SPPG_DNAT 2>/dev/null || true
+    iptables -t nat -X SPPG_DNAT 2>/dev/null || true
+    iptables -t nat -F SPPG_MASQ 2>/dev/null || true
+    iptables -t nat -X SPPG_MASQ 2>/dev/null || true
+    iptables -F SPPG_FWD 2>/dev/null || true
+    iptables -X SPPG_FWD 2>/dev/null || true
+    exit 0
+fi
+
+# Create (or reset) our managed chains.
+iptables -t nat -N SPPG_DNAT 2>/dev/null || true
+iptables -t nat -N SPPG_MASQ 2>/dev/null || true
+iptables -N SPPG_FWD 2>/dev/null || true
+iptables -t nat -F SPPG_DNAT
+iptables -t nat -F SPPG_MASQ
+iptables -F SPPG_FWD
+
+# Hook into the main tables exactly once.
+iptables -t nat -C PREROUTING -j SPPG_DNAT 2>/dev/null || iptables -t nat -A PREROUTING -j SPPG_DNAT
+iptables -t nat -C POSTROUTING -j SPPG_MASQ 2>/dev/null || iptables -t nat -A POSTROUTING -j SPPG_MASQ
+iptables -C FORWARD -j SPPG_FWD 2>/dev/null || iptables -A FORWARD -j SPPG_FWD
+
+# 1) DNAT: tunnel IP -> DVR (same port 1:1). Only the whitelisted ports.
+iptables -t nat -A SPPG_DNAT -i "$IFACE_TUNNEL" -p tcp \
+    -m multiport --dports "$DVR_PORTS" -j DNAT --to-destination "$DVR_IP"
+
+# 2) MASQUERADE traffic heading to the DVR (SNAT so replies route back).
+iptables -t nat -A SPPG_MASQ -d "$DVR_IP" -j MASQUERADE
+
+# 3) tunnel -> DVR, whitelisted ports only.
+iptables -A SPPG_FWD -i "$IFACE_TUNNEL" -o "$IFACE_LAN" -d "$DVR_IP" \
+    -p tcp -m multiport --dports "$DVR_PORTS" -j ACCEPT
+
+# 4) DVR -> tunnel return traffic.
+iptables -A SPPG_FWD -i "$IFACE_LAN" -o "$IFACE_TUNNEL" -s "$DVR_IP" \
+    -p tcp -m multiport --sports "$DVR_PORTS" -j ACCEPT
+iptables -A SPPG_FWD -i "$IFACE_LAN" -o "$IFACE_TUNNEL" \
+    -m state --state ESTABLISHED,RELATED -j ACCEPT
+
+# 5) Drop anything else toward the DVR.
+iptables -A SPPG_FWD -i "$IFACE_TUNNEL" -o "$IFACE_LAN" -d "$DVR_IP" -j DROP
+
+exit 0
